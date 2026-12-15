@@ -1,0 +1,55 @@
+# Publishes this repository with GitHub Pages on every push to main.
+# The content comes from website-code (python3 bauen.py --veroeffentlichen, folder _site/).
+# Repository files that are not part of the site (README.md, CLAUDE.md, .github/) are not published.
+# As long as there is no index.html (nothing released yet), the workflow publishes nothing.
+name: Publish to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      has_site: ${{ steps.check.outputs.has_site }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Collect the site files
+        id: check
+        run: |
+          if [ ! -f index.html ]; then
+            echo "No index.html: the site has not been released yet, nothing to publish."
+            echo "has_site=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/site"
+          rsync -a --exclude '.git' --exclude '.github' --exclude 'README.md' --exclude 'CLAUDE.md' ./ "$RUNNER_TEMP/site/"
+          echo "has_site=true" >> "$GITHUB_OUTPUT"
+      - if: steps.check.outputs.has_site == 'true'
+        uses: actions/configure-pages@v5
+      - if: steps.check.outputs.has_site == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.has_site == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
